@@ -1907,6 +1907,9 @@ function autoValues(){
     if(nums.length){const last=Math.max(...nums),pre=Y.slice(2)+M+D,c=i=>String((last+i)%10000).padStart(4,"0");
       v.lo_sn=pre+c(1);v.up_sn=pre+c(2);v.ar_sn=pre+c(3);}
   }
+  // Çalışma basıncı = emniyet valfinin KAPANMA basıncı (alt ve üst silindir): kapanma yazılınca çalışma basıncı kendiliğinden aynı değeri alır.
+  // Çalışma basıncı elle yazılmışsa ona dokunulmaz. Direkte valf olmadığı için direk eskisi gibi kalır.
+  ["up","lo"].forEach(p=>{ if(manual.has(p+"_close")&&!manual.has(p+"_wp")){ const c=num($(p+"_close").value); if(c!==null) v[p+"_wp"]=String(c); } });
   CH.forEach(([p])=>{const wp=manual.has(p+"_wp")?$(p+"_wp").value:v[p+"_wp"]; if(wp!==undefined&&wp!=="") v[p+"_m"]=wp;});
   ["up","lo"].forEach(p=>{const wp=num(manual.has(p+"_wp")?$(p+"_wp").value:v[p+"_wp"]);
     if(wp!==null){v[p+"_open"]=String(wp+20);v[p+"_close"]=String(wp);}});
