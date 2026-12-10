@@ -2212,7 +2212,7 @@ async function saveForm(draft){
   if(status==="saved"||status==="queued"){
     let text;
     if(draft) text = status==="saved"
-      ? `${r.serial} taslak olarak kaydedildi. Sonra Kayıtlar bölümünden "Devam et" ile tamamlayabilirsin. Yeni sertifika için Temizle.`
+      ? `${r.serial} taslak olarak kaydedildi. Sonra Kayıtlar bölümünden "Devam et" ile tamamlayabilirsin. Yeni sertifika açıldı.`
       : `İnternet yok: ${r.serial} taslağı telefonda bekletiliyor, internet gelince E-Tablo'ya gönderilecek.`;
     else text = status==="saved"
       ? (driveWarn ? `${r.serial} E-Tablo'ya kaydedildi ama bir sorun oldu: ${driveWarn} Yöneticinize haber verin.`
@@ -2220,7 +2220,7 @@ async function saveForm(draft){
       : `İnternet yok: ${r.serial} telefonda bekletiliyor. İnternet gelince E-Tablo'ya kaydedilip Sertifika ve Log Card Drive'a gönderilecek.`;
     if(stokWarn && !draft && status==="saved") text += ` Stok uyarısı: ${stokWarn}`;
     const kind = status==="saved"&&!driveWarn&&!stokWarn ? "ok" : "info";
-    if(draft){ msg("topMsg", kind, text); keepEditing(r); }
+    if(draft){ resetForm(false); msg("topMsg", kind, text); }   // taslak kaydedilince de yeni sertifika hemen açılır
     else { resetForm(false); savedBox(r, kind, text);     // kaydedilince yeni sertifika açılır
       if(lotMiss.length){ const w=document.createElement("div"); w.className="msg err lotwarn";
         w.textContent=`⚠ ${r.serial} lotsuz kaydedildi: ${lotMiss.join(", ")}. İzlenebilirlik eksik kalır — İzlenebilirlik ekranından bu lotları tamamlayın.`;

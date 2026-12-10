@@ -450,7 +450,7 @@ const skOf=s=>sks.find(x=>String(x.serial)===String(s));
 const certOf=s=>certs.find(c=>String(c.serial)===String(s));
 const testOf=s=>tests.find(t=>String(t.serial)===String(s));
 function waitingCerts(){ return certs.filter(c=>c.status!=="İptal"&&c.status!=="Taslak"&&!skOf(c.serial)&&(!ilkSeri||String(c.serial)>=ilkSeri)); }
-function renderNav(){ const sc=store.get("cert_sayac",{}); try{ const n=waitingCerts().length; if(certs.length&&sc.sk!==n){ sc.sk=n; store.set("cert_sayac",sc); } }catch(e){} drawNav("sk",{sk:waitingCerts().length,test:sc.test||0,izl:sc.izl||0,rec:certs.length}); }
+function renderNav(){ const sc=store.get("cert_sayac",{}); const nb=waitingCerts().length+sks.filter(s=>!s.onayBy).length; try{ if(certs.length&&sc.sk!==nb){ sc.sk=nb; store.set("cert_sayac",sc); } }catch(e){} drawNav("sk",{sk:nb,test:sc.test||0,izl:sc.izl||0,rec:certs.length}); }
 $("sLogo").src=$("logo").src; $("sLogout").onclick=()=>logout("");
 
 // ---------- views ----------
@@ -502,17 +502,23 @@ async function load(){
 function renderList(){
   const wait=waitingCerts();
   const onayBek=sks.filter(s=>!s.onayBy).length;
-  $("waitCount").textContent=wait.length?`(${wait.length})`:""; $("doneCount").textContent=sks.length?`(${sks.length}${isAdmin()&&onayBek?` · ${onayBek} onay`:""})`:"";
+  $("waitCount").textContent=(wait.length+onayBek)?`(${wait.length+onayBek})`:""; $("doneCount").textContent=sks.length?`(${sks.length}${isAdmin()&&onayBek?` · ${onayBek} onay`:""})`:"";
   const q=norm($("q").value.trim());
   let rows;
   if(listMode==="wait"){
     $("listTitle").textContent="Son kontrol bekleyen can salları";
     $("listNote").textContent= ilkSeri? `${ilkSeri} ve sonraki sallar listelenir. Daha eski bir sal için arama kutusuna seri numarasını yazın.` : "";
     const pool=q? certs.filter(c=>c.status!=="İptal"&&c.status!=="Taslak"&&!skOf(c.serial)) : wait;
-    rows=pool.filter(c=>!q||norm(c.serial+" "+c.model).includes(q)).sort((a,b)=>String(b.serial).localeCompare(String(a.serial))).map(c=>{
+    // Onay bekleyen formlar (doldurulmuş ama henüz onaylanmamış) onaylanana kadar burada kalır
+    const onayRows=sks.filter(f=>!f.onayBy&&(!q||norm(f.serial+" "+f.model+" "+f.by).includes(q))).sort((a,b)=>String(b.serial).localeCompare(String(a.serial))).map(f=>{
+      const p=f.sonuc==="Uygun Değil"?`<span class="pill bad">Uygun değil</span>`:`<span class="pill wait">Onay bekliyor</span>`;
+      return `<div class="item"><div><b>${esc(f.serial)}</b><div class="meta">${p}ANA-${esc(f.model)} · ${esc(f.tarih)} · ${esc(f.by)}</div></div>
+        <button data-s="${esc(f.serial)}">${isAdmin()&&f.sonuc!=="Uygun Değil"&&f.by!==auth.name?"İncele / Onayla":"Aç"}</button></div>`; });
+    const formRows=pool.filter(c=>!q||norm(c.serial+" "+c.model).includes(q)).sort((a,b)=>String(b.serial).localeCompare(String(a.serial))).map(c=>{
       const t=testOf(c.serial);
       return `<div class="item"><div><b>${esc(c.serial)}</b><div class="meta"><span class="pill">ANA-${esc(c.model)} · ${esc(c.pack||"A")}</span>${t?"Test ✓":"Test formu yok"} · Üretim ${esc(c.mfg||"-")}</div></div>
         <button class="go" data-s="${esc(c.serial)}">Doldur</button></div>`; });
+    rows=onayRows.concat(formRows);
     $("list").innerHTML=rows.join("")||`<div class="empty">${q?"Eşleşen can salı yok.":"Son kontrol bekleyen can salı yok. 👍"}</div>`;
   } else {
     $("listTitle").textContent="Doldurulmuş son kontrol formları"; $("listNote").textContent="";
@@ -684,11 +690,10 @@ $("btnSave").onclick=async()=>{
   if(e.length){ msg("topMsg","err",`Eksik: ${e.slice(0,6).join(", ")}${e.length>6?` ve ${e.length-6} madde daha`:""}`); window.scrollTo({top:0,behavior:"smooth"}); return; }
   const r=collect(); r.by=auth.name; busy(true); $("btnSave").textContent="Kaydediliyor…";
   try{
-    const b64=await (await buildXlsx(r,null)).generateAsync({type:"base64",compression:"DEFLATE"});
-    const j=await api({action:"skSave",record:r,xlsx:b64});
+    const j=await api({action:"skSave",record:r});   // Excel burada Drive'a gönderilmez: sadece yönetici onaylayınca kaydedilir
     if(j.ok){ sks=j.sks||sks; store.set("sk_cache",{certs,tests,sks,ilkSeri});
-      const ok=j.excel==="ok", cs=cert; busy(false); $("btnSave").textContent="Kaydet"; cur=null; $("q").value=""; showView("wait");
-      savedBox(`✓ ${r.serial} son kontrol formu kaydedildi: ${r.sonuc==="Uygun"?"UYGUN, yönetici onayı bekliyor":"UYGUN DEĞİL"}.${ok?" Excel Drive'a gönderildi.":" Excel Drive'a gönderilemedi: "+(j.excel||"")}`, r.sonuc==="Uygun"&&ok?"ok":"info",
+      const cs=cert; busy(false); $("btnSave").textContent="Kaydet"; cur=null; $("q").value=""; showView("wait");
+      savedBox(`✓ ${r.serial} son kontrol formu kaydedildi: ${r.sonuc==="Uygun"?"UYGUN, yönetici onayı bekliyor":"UYGUN DEĞİL"}. Excel, yönetici onaylayınca Drive'a kaydedilecek.`, r.sonuc==="Uygun"?"ok":"info",
         ()=>{ cert=cs; return downloadXlsx(r,null); });
       window.scrollTo({top:0,behavior:"smooth"}); return; }
     if(j.code==="locked"&&j.sks){ sks=j.sks; store.set("sk_cache",{certs,tests,sks,ilkSeri}); }
