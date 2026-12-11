@@ -716,12 +716,13 @@ $("btnSave").onclick=async()=>{
   if(e.length){ msg("topMsg","err","Lot eksik ya da kullanılamaz: "+e.join(", ")); window.scrollTo({top:0,behavior:"smooth"}); return; }
   busy(true); $("btnSave").textContent="Kaydediliyor…";
   try{
-    const b64=await (await buildXlsx(r)).generateAsync({type:"base64",compression:"DEFLATE"});
+    const hasTest=!!procInfo();   // Test formu yoksa Excel Drive'a gönderilmez: bölümü boş bir dosya düşmesin. Test kaydedilince dolu Excel kendiliğinden oluşur.
+    const b64=hasTest? await (await buildXlsx(r)).generateAsync({type:"base64",compression:"DEFLATE"}) : null;
     const j=await api({action:"izlSave",record:r,xlsx:b64});
     if(j.ok){ izl=j.izl||izl; store.set("izl_cache",{certs,izl,tests,lots,ilkSeri});
-      const ok=j.excel==="ok", cs=cert, cu={...cur};
+      const ok=hasTest?j.excel==="ok":true, cs=cert, cu={...cur};
       busy(false); $("btnSave").textContent="Kaydet"; $("q").value=""; showView("wait");     // kaydedilince listeye dönülür
-      savedBox("listMsg", ok?"ok":"info", ok?`✓ ${r.serial} lotları kaydedildi. İzlenebilirlik Formu Drive'a gönderildi, İzlenebilirlik Listesi güncellendi.`:`${r.serial} kaydedildi ama Excel Drive'a gönderilemedi: ${j.excel||""}`,
+      savedBox("listMsg", ok?"ok":"info", !hasTest?`✓ ${r.serial} lotları kaydedildi, İzlenebilirlik Listesi güncellendi. Test formu henüz yok: Excel, Test formu kaydedilince Drive'a kaydedilecek.`:ok?`✓ ${r.serial} lotları kaydedildi. İzlenebilirlik Formu Drive'a gönderildi, İzlenebilirlik Listesi güncellendi.`:`${r.serial} kaydedildi ama Excel Drive'a gönderilemedi: ${j.excel||""}`,
         ()=>{ cert=cs; cur=cu; return downloadXlsx(r); });
       window.scrollTo({top:0,behavior:"smooth"}); return; }
     else msg("topMsg","err","Kaydedilemedi: "+j.error);
