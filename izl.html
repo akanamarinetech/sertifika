@@ -851,6 +851,11 @@ else showView("login");
 
 })();
 </script>
+<script>/* Menü sayıları ve liste canlı kalsın: sayfa yeniden görününce ve her 40 sn'de bir sessizce yenilenir. Form açıkken yenilemez. */
+(function(){ let last=Date.now();
+  const tick=()=>{ try{ if(document.hidden||!auth||$("viewList").hidden||Date.now()-last<20000) return; last=Date.now(); load(); }catch(e){} };
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden) tick(); }); window.addEventListener("focus",tick); setInterval(tick,40000);
+})();</script>
 <script>/* uygulama (PWA) */ if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){ window.addEventListener("load",()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); }); }</script>
 </body>
 </html>

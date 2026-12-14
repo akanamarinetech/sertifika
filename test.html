@@ -851,6 +851,7 @@ $("btnSave").onclick=async()=>{
     const izlB64=await izlExcelHazirla(r);                       // lot kaydı varsa İzlenebilirlik Excel'i de dolu haliyle gider
     const j=await api({action:"testSave",record:r,xlsx:b64,izlxlsx:izlB64});
     if(j.ok){ tests=j.tests||tests; store.set("test_cache",{certs,tests,staff,ilkSeri});
+      try{ ["izl_cache","sk_cache"].forEach(k=>{ const c=store.get(k,null); if(c&&Array.isArray(c.tests)){ c.tests=tests; store.set(k,c); } }); }catch(e){}   // diğer sayfalarda "Test ✓" hemen görünür
       const ok=j.excel==="ok", saved={...r};
       cur=null; busy(false); $("btnSave").textContent="Kaydet";
       $("q").value=""; showView("wait");                         // kaydedilince listeye dönülür
@@ -984,6 +985,11 @@ else { showView("login"); }
 
 })();
 </script>
+<script>/* Menü sayıları ve liste canlı kalsın: sayfa yeniden görününce ve her 40 sn'de bir sessizce yenilenir. Form açıkken yenilemez. */
+(function(){ let last=Date.now();
+  const tick=()=>{ try{ if(document.hidden||!auth||$("viewList").hidden||Date.now()-last<20000) return; last=Date.now(); load(); }catch(e){} };
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden) tick(); }); window.addEventListener("focus",tick); setInterval(tick,40000);
+})();</script>
 <script>/* uygulama (PWA) */ if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){ window.addEventListener("load",()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); }); }</script>
 </body>
 </html>

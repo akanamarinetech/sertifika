@@ -2189,6 +2189,7 @@ async function saveForm(draft){
   const btn=$(draft?"btnDraft":"btnSave"), label=btn.textContent; setBusy(true); btn.textContent="Kaydediliyor…";
   const prev=allRecs().find(x=>String(x.serial)===r.serial);
   r.createdAt=prev?.createdAt||new Date().toISOString(); r.updatedAt=new Date().toISOString();
+  const prevRec=allRecs().find(x=>String(x.serial)===String(r.serial)), prevCounted=!!prevRec&&prevRec.status!=="Taslak"&&prevRec.status!=="İptal";
   let status="none", driveWarn=null, stokWarn=null;
   if(API_OK){
     try{
@@ -2201,6 +2202,11 @@ async function saveForm(draft){
       else {status="error"; msg("topMsg","err","Kaydedilemedi: "+j.error);}
     }catch(e){status = e.message==="auth" ? "denied" : "queued";}
   } else status="queued";
+  // Yeni (ya da taslaktan tamamlanan) sertifika Test, İzlenebilirlik ve Son Kontrol bekleyenlerine hemen eklenir; menü rakamları anında güncellenir
+  if((status==="saved"||status==="queued") && !draft && !prevCounted && String(r.serial)>=String(ilkSeri||"20260753")){
+    sayac={...sayac,test:(sayac.test||0)+1,izl:(sayac.izl||0)+1,sk:(sayac.sk||0)+1}; setSayac(sayac); }
+  // Diğer sayfaların (Test, İzlenebilirlik, Son Kontrol) hazır listesine de yeni sertifika hemen eklenir: o sayfaya geçince beklemeden görünür
+  if(status==="saved"||status==="queued"){ try{ ["test_cache","izl_cache","sk_cache"].forEach(k=>{ const c=store.get(k,null); if(c&&Array.isArray(c.certs)){ c.certs=allRecs(); store.set(k,c); } }); }catch(e){} }
   if(status==="exists"){
     msg("topMsg","err",`${r.serial} az önce başka biri tarafından kaydedilmiş. Seri numarası güncellendi, kontrol edip tekrar kaydedin.`);
     manual.delete("serial"); recompute();
@@ -2583,6 +2589,11 @@ else { showView("login"); conn("", ""); }
 
 })();
 </script>
+<script>/* Sertifika listesi ve menü sayıları canlı kalsın: sayfa yeniden görününce ve her 40 sn'de bir sessizce yenilenir (sadece Kayıtlar listesinde). */
+(function(){ let last=Date.now();
+  const tick=()=>{ try{ if(document.hidden||!auth||curView!=="rec"||Date.now()-last<20000) return; last=Date.now(); refresh(); }catch(e){} };
+  document.addEventListener("visibilitychange",()=>{ if(!document.hidden) tick(); }); window.addEventListener("focus",tick); setInterval(tick,40000);
+})();</script>
 <script>/* uygulama (PWA) */ if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){ window.addEventListener("load",()=>{ navigator.serviceWorker.register("sw.js").catch(()=>{}); }); }</script>
 </body>
 </html>
