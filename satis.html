@@ -485,6 +485,9 @@ const pad=n=>String(n).padStart(2,"0");
 const todayISO=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;};
 const isoToTR=iso=>{ if(!iso) return ""; const [y,m,d]=iso.split("-"); return `${d}.${m}.${y}`; };
 const dk=d=>{ const m=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(d||""); return m?m[3]+m[2]+m[1]:""; };
+// Firmanın sistem öncesi yıllık satış özeti bu tarihe kadardır (bu gün dahil). Bu tarih ve öncesi teslimler özette ZATEN sayılır;
+// Satışlar sayfasında aynı döneme ait kayıt varsa analizde ikinci kez sayılmaz.
+const OZET_SON="20261112";
 const num=v=>{ const n=parseFloat(String(v??"").replace(",",".")); return isNaN(n)?0:n; };
 const fmtN=n=>Number(n).toLocaleString("tr-TR");
 const norm=s=>String(s||"").toLocaleUpperCase("tr-TR").replace(/[İI]/g,"I").replace(/Ş/g,"S").replace(/Ğ/g,"G").replace(/Ü/g,"U").replace(/Ö/g,"O").replace(/Ç/g,"C");
@@ -758,6 +761,7 @@ $("btnSave").onclick=async()=>{
   if(h.siparis&&$("tarih").value&&$("siparis").value>$("tarih").value){ e.push("Sipariş tarihi teslim tarihinden sonra olamaz"); $("fSip").classList.add("miss"); }
   if(!cart.length&&!mal.length&&!dis.length) e.push("En az bir can salı, malzeme ya da dış alım ürün");
   if(e.length){ msg("topMsg","err","Eksik: "+e.join(", ")); window.scrollTo({top:0,behavior:"smooth"}); return; }
+  if(cart.length && dk(h.tarih) && dk(h.tarih)<=OZET_SON && !confirm(`Teslim tarihi 12.11.2026 ya da öncesi. Bu döneme ait satışlar sistem öncesi özet tabloda zaten sayılıyor, bu yüzden bu can salıları analizde ve toplamlarda SAYILMAZ (çifte sayım olmasın diye).\n\nYine de kayıt olarak kaydedilsin mi?`)) return;
   const lines=cart.map(r=>({tur:"Can salı",serial:r.serial,model:r.model,pack:r.pack,zorla:r.zorla?1:0})).concat(mal.map(m=>({tur:"Malzeme",k:m.k,ad:m.ad,adet:m.adet,lot:m.lot,skt:m.skt})))
     .concat(dis.map(d=>({tur:"Dış alım",ad:d.ad,marka:d.marka,adet:d.adet,birim:d.birim,lot:d.seri,skt:d.skt,not:d.not})));
   const b=$("btnSave"); b.disabled=true; const lbl=b.textContent; b.textContent="Kaydediliyor…";
@@ -780,7 +784,8 @@ $("btnSave").onclick=async()=>{
 
 // ---------- FİRMALAR ----------
 function firmStats(ad){
-  const rows=D.sales.filter(s=>s.firma===ad).concat(eskiRows().filter(s=>s.firma===ad)), rafts=rows.filter(s=>s.tur==="Can salı"), items=rows.filter(s=>s.tur!=="Can salı");
+  const sr=D.sales.filter(s=>s.firma===ad), have=new Set(sr.filter(s=>s.tur==="Can salı").map(s=>String(s.serial)));
+  const rows=sr.concat(eskiRows().filter(s=>s.firma===ad&&!have.has(String(s.serial)))), rafts=rows.filter(s=>s.tur==="Can salı"), items=rows.filter(s=>s.tur!=="Can salı");
   const py={rocket:0,smoke:0,flare:0,tpa:0}, pyIn={rocket:0,smoke:0,flare:0,tpa:0};
   rafts.forEach(r=>{ const p=pyroOfRaft(r.serial,r.model,r.pack); Object.keys(py).forEach(k=>{ py[k]+=p[k]; pyIn[k]+=p[k]; }); });
   items.forEach(i=>{ if(py[i.k]!==undefined) py[i.k]+=num(i.adet); });
@@ -891,7 +896,10 @@ function renderAn(){
   const fv=$("anFirma").value; $("anFirma").innerHTML='<option value="">Tüm firmalar</option>'+firms.map(f=>`<option>${esc(f)}</option>`).join(""); $("anFirma").value=fv;
   const mv=$("anModel").value; $("anModel").innerHTML='<option value="">Tüm modeller</option>'+MODELS.map(m=>`<option value="${m}">ANA-${m}</option>`).join(""); $("anModel").value=mv;
   const Y=+$("anYil").value, F=$("anFirma").value, M=$("anModel").value;
-  const sysR=D.sales.filter(s=>s.tur==="Can salı"&&(!F||s.firma===F)&&(!M||s.model===M)).concat(F?eskiRows().filter(s=>s.firma===F&&(!M||s.model===M)):[]);
+  const baseR=D.sales.filter(s=>s.tur==="Can salı"&&(!F||s.firma===F)&&(!M||s.model===M));
+  const seenR=new Set(baseR.map(s=>String(s.serial)));
+  const sysR=F ? baseR.concat(eskiRows().filter(s=>s.firma===F&&(!M||s.model===M)&&!seenR.has(String(s.serial))))   // firma: aynı sal hem geçmiş kayıtta hem satışta ise tek sayılır
+               : baseR.filter(s=>dk(s.tarih)>OZET_SON);                                                             // genel: özet tablonun kapsadığı dönem tekrar sayılmaz
   const eskiY=y=>F?[]:eskiRows().filter(s=>(!M||s.model===M)&&dk(s.tarih).slice(0,4)===String(y));   // firma sıralaması için (toplamlar özet tablodan)
   const sysI=D.sales.filter(s=>s.tur!=="Can salı"&&(!F||s.firma===F));
   const useG=!F;                                               // geçmiş özet firmasız; firma seçilince sadece sistem
@@ -918,6 +926,8 @@ function renderAn(){
   if(anMode==="ay"){ labels=MON; vals=MON.map((_,i)=>sysY(Y).concat(eskiY(Y)).filter(r=>+dk(r.tarih).slice(4,6)===i+1).length);
     title=`Aylık satılan can salı · ${Y}`; if(!useG) note="Geçmiş kayıtlar üretim tarihinin ayına göre gösterilir."; if(useG&&eskiY(Y).length) note=`${Y} ayları Word bilgi formlarındaki üretim tarihine göredir (stoktaki saller hariç).`; else if(useG&&gTot) note=`${Y} yılında sistem öncesi ${fmtN(gTot)} sal satıldı (aylık dağılımı yok). Aylık grafik sistemin açıldığı tarihten sonraki satışları gösterir.`; }
   else { const yy=ys.filter(y=>y<=new Date().getFullYear()); labels=yy.map(String); vals=yy.map(y=>gY(y)+sysY(y).length); title="Yıllara göre satılan can salı"; if(useG) note="2017 – 12.11.2026 arası firmanın yıllık tablosundan, sonrası sistemdeki satışlardan."; else note="Firma seçiliyken 2022 – 2026 Word bilgi formlarındaki geçmiş kayıtlar dahildir (üretim tarihine göre)."; }
+  if(useG){ const dupN=D.sales.filter(s=>s.tur==="Can salı"&&dk(s.tarih)&&dk(s.tarih)<=OZET_SON&&(!M||s.model===M)).length;
+    if(dupN) note+=` ${dupN} satış kaydı 12.11.2026 ve öncesi tarihli olduğundan özet tabloda zaten sayıldı, tekrar eklenmedi.`; }
   const mx=Math.max(1,...vals)*1.15;
   $("chTitle").innerHTML=`${esc(title)} <small>${M?"ANA-"+M:"tüm modeller"}${F?" · "+esc(F):""}</small>`;
   $("bars").style.gridTemplateColumns=$("xl").style.gridTemplateColumns=`repeat(${labels.length},minmax(0,1fr))`;
