@@ -1844,7 +1844,15 @@ function renderLotTags(){
   const lr=lotRec(e.k,el.value); $("e_"+e.k).closest(".f").classList.toggle("skt-lot",!!(lr&&SKT_OK.test(lr.skt||""))); }); }
 
 const typeBox=$("types"), packBox=$("packs");
-TYPES.forEach(t=>{const b=document.createElement("button");b.type="button";b.textContent=t;b.onclick=()=>{state.model=t;recompute();};typeBox.appendChild(b);});
+// Tip değişince tipe bağlı bütün sayılar (adetler, painter, stow, gaz ağırlıkları, çalışma basıncı, valf değerleri) yeni tipe göre otomatiğe döner.
+// SKT'ler, lotlar, seri numaraları ve test tarihleri korunur. Tamamlanmış bir kaydı düzenlerken (yanlışlıkla basılmasın diye) değer sıfırlanmaz.
+function tipDegisinceSifirla(){
+  const rec=editing&&allRecs().find(x=>String(x.serial)===String(editing));
+  if(rec&&rec.status!=="Taslak"&&rec.status!=="İptal") return;
+  ["capacity","painter","stow","volume","c1co2","c1n2","c2co2","c2n2","lo_wp","up_wp","ar_wp","lo_m","up_m","ar_m","lo_open","lo_close","up_open","up_close"]
+    .concat(EQ.map(e=>"q_"+e.k)).forEach(k=>manual.delete(k));
+}
+TYPES.forEach(t=>{const b=document.createElement("button");b.type="button";b.textContent=t;b.onclick=()=>{ if(state.model!==t) tipDegisinceSifirla(); state.model=t;recompute();};typeBox.appendChild(b);});
 ["A","B"].forEach(t=>{const b=document.createElement("button");b.type="button";b.textContent=t;b.onclick=()=>{state.pack=t;recompute();};packBox.appendChild(b);});
 function renderChips(){
   [...typeBox.children].forEach(b=>b.setAttribute("aria-pressed",b.textContent===state.model));
